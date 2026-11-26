@@ -2090,9 +2090,8 @@ document.addEventListener('DOMContentLoaded', () => {
                                             <button title="Réinitialiser mdp" onclick="alert('Mot de passe réinitialisé pour ${c.prenom} ${c.nom}')" class="p-2 text-gray-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20 rounded-xl transition-all">
                                                 <i data-lucide="key" class="w-4 h-4"></i>
                                             </button>
-                                            <button title="${c.statut==='Actif'?'Désactiver':'Activer'}" onclick="toggleStatut(${c.id})" class="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-xl transition-all">
-                                                <i data-lucide="${c.statut==='Actif'?'user-x':'user-check'}" class="w-4 h-4"></i>
-                                            </button>
+                                            <button title="${c.statut==='Actif'?'Désactiver':'Activer'}" onclick="toggleStatut(${c.id})" class="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-xl transition-all"><i data-lucide="${c.statut==='Actif'?'user-x':'user-check'}" class="w-4 h-4"></i></button>
+                                            ${c.statut !== 'Actif' ? `<button title="Valider le compte" onclick="validerCompte(${c.id})" class="p-2 text-gray-400 hover:text-green-500 hover:bg-green-50 dark:hover:bg-green-900/20 rounded-xl transition-all"><i data-lucide="check-circle" class="w-4 h-4"></i></button>` : ''}
                                         </div>
                                     </td>
                                 </tr>
@@ -4395,6 +4394,9 @@ document.addEventListener('DOMContentLoaded', () => {
                                                     class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-gray-400 hover:text-emerald-400 transition">
                                                     <i data-lucide="file-text" class="w-4 h-4"></i>
                                                 </button>
+                                             ${c.statut !== 'Actif' ? `<button title="Valider le compte" onclick="validerCompte(${c.id})" class="p-2 text-gray-400 hover:text-green-500 hover:bg-green-50 dark:hover:bg-green-900/20 rounded-xl transition-all"><i data-lucide="check-circle" class="w-4 h-4"></i></button>` : ''}
+                                             ${c.statut !== 'Actif' ? `<button title="Valider le compte" onclick="validerCompte(${c.id})" class="p-2 text-gray-400 hover:text-green-500 hover:bg-green-50 dark:hover:bg-green-900/20 rounded-xl transition-all"><i data-lucide="check-circle" class="w-4 h-4"></i></button>` : ''}
+                                             ${c.statut !== 'Actif' ? `<button title="Valider le compte" onclick="validerCompte(${c.id})" class="p-2 text-gray-400 hover:text-green-500 hover:bg-green-50 dark:hover:bg-green-900/20 rounded-xl transition-all"><i data-lucide="check-circle" class="w-4 h-4"></i></button>` : ''}
                                             </div>
                                         </td>
                                     </tr>
