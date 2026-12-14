@@ -82,6 +82,25 @@
   </style>
 </head>
 <body class="text-white min-h-screen flex flex-col items-center justify-center">
+  <script>
+    (function () {
+      try {
+        const userStr = localStorage.getItem('hr_user');
+        const token = localStorage.getItem('hr_token');
+        if (!userStr || !token || token.split('.').length !== 3) {
+          window.location.replace('/login.html');
+          return;
+        }
+        const user = JSON.parse(userStr);
+        const allowed = ['Super-Admin', 'Direction Générale', 'Direction', "Technicien de l'école", 'Technicien'];
+        if (!user || !allowed.includes(user.role)) {
+          window.location.replace('/login.html');
+        }
+      } catch (e) {
+        window.location.replace('/login.html');
+      }
+    })();
+  </script>
 
   <div class="kiosk-bg"></div>
 

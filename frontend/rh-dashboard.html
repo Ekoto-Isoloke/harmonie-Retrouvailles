@@ -45,6 +45,10 @@
           <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
           Classe Virtuelle (Visio)
         </button>
+        <a id="nav-borne-pointage" href="/pointage.html" style="display:none;" class="w-full flex items-center gap-3 px-4 py-3 text-emerald-400 hover:bg-emerald-500/10 font-bold transition-all border-l-4 border-emerald-500/60 bg-emerald-500/5">
+          <svg class="w-5 h-5 text-emerald-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+          Borne Présence (Pointage)
+        </a>
       </nav>
 
       <!-- Pied de barre -->
@@ -192,6 +196,11 @@
           if (elA) {
             const inits = (((u.prenom || 'R')[0] || '') + ((u.nom || 'H')[0] || '')).toUpperCase() || 'RH';
             elA.textContent = inits;
+          }
+          const borneLink = document.getElementById('nav-borne-pointage');
+          const borneRoles = ['Super-Admin', 'Direction Générale', 'Direction', "Technicien de l'école", 'Technicien'];
+          if (borneLink && borneRoles.includes(u.role)) {
+            borneLink.style.display = 'flex';
           }
         }
       } catch(e) {}
