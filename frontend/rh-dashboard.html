@@ -7,6 +7,7 @@
     <meta name="description" content="Gestion du pointage du personnel pour les écoles Harmonie et Retrouvailles." />
     <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
     <script src="https://meet.jit.si/external_api.js"></script>
+    <script src="/responsive.js" defer></script>
   </head>
   <body class="bg-[#112240]/60 border border-white/5 text-white font-sans min-h-screen flex flex-col md:flex-row overflow-y-auto">
 
@@ -133,7 +134,7 @@
           <span class="w-1.5 h-6 bg-gold-500 block"></span>
           Historique de Pointage
         </h2>
-        <div class="bg-[#0A192F]/80 backdrop-blur-xl border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.5)] text-white shadow-card border border-white/10 rounded-sm overflow-hidden">
+        <div class="bg-[#0A192F]/80 backdrop-blur-xl border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.5)] text-white shadow-card border border-white/10 rounded-sm overflow-x-auto">
           <table class="w-full text-left text-sm">
             <thead class="bg-primary-900 text-white">
               <tr>
@@ -149,6 +150,7 @@
             </tbody>
           </table>
         </div>
+      </section>
       <!-- ========== Section Visio Classe Virtuelle ========== -->
       <section id="content-visio" class="tab-content hidden animate-fade-in">
         <h2 class="font-display text-2xl font-bold text-white mb-4 flex items-center gap-3">

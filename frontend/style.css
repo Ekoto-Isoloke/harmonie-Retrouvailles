@@ -64,6 +64,11 @@
 
 /* ===== BASE STYLES ===== */
 @layer base {
+  html, body {
+    max-width: 100%;
+    overflow-x: hidden !important;
+  }
+
   body {
     font-family: var(--font-family-sans);
     background: linear-gradient(135deg, var(--color-primary-900), var(--color-primary-950));

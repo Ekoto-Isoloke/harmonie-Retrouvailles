@@ -6,6 +6,7 @@
   <title>Portail Direction & Personnel | Harmonie-Retrouvailles</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+  <script src="/responsive.js" defer></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Playfair+Display:wght@600;700;800&display=swap');
     * { font-family: 'Inter', sans-serif; box-sizing: border-box; }
@@ -83,7 +84,7 @@
     ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 10px; }
   </style>
 </head>
-<body class="bg-[#060f1e] text-white min-h-screen flex items-center justify-center p-4 relative overflow-y-auto">
+<body class="bg-[#060f1e] text-white min-h-screen flex items-center justify-center p-3 sm:p-4 relative overflow-x-hidden overflow-y-auto">
 
   <!-- Ambient bg blobs -->
   <div class="fixed top-0 left-0 w-[500px] h-[500px] rounded-full bg-blue-700/10 blur-[130px] pointer-events-none"></div>
@@ -231,7 +232,7 @@
                 <span id="inst-badge-status" class="text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">📍 G.S. Retrouvailles sélectionné</span>
               </div>
               <input type="hidden" id="reg-institution" value="Retrouvailles">
-              <div class="grid grid-cols-2 gap-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <!-- Harmonie -->
                 <button type="button" id="inst-harmonie" onclick="selectInstitution('Harmonie')"
                   class="inst-card group relative p-3.5 rounded-2xl border-2 border-white/[0.08] bg-white/[0.03] hover:border-amber-500/50 transition-all text-left">

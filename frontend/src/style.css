@@ -37,8 +37,9 @@
 @layer base {
   html, body {
     min-height: 100vh;
+    max-width: 100%;
     overflow-y: auto !important;
-    overflow-x: hidden;
+    overflow-x: hidden !important;
     scroll-behavior: smooth;
   }
 

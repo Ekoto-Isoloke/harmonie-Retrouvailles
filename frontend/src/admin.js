@@ -2103,7 +2103,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             <!-- TAB: POINTAGES -->
             <div id="rh-panel-pointages" class="hidden">
-                <div class="grid grid-cols-3 gap-4 mb-8">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
                     ${['Présent','Retard','Absent'].map(s => {
                         const count = allPointages.filter(p => p.statut === s).length;
                         const colors = { Présent:'green', Retard:'amber', Absent:'red' };
@@ -2113,8 +2113,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         </div>`;
                     }).join('')}
                 </div>
-                <div class="glass-panel p-8 rounded-[2.5rem] shadow-xl border border-white/20 overflow-x-auto">
-                    <div class="flex items-center justify-between mb-6">
+                <div class="glass-panel p-4 sm:p-8 rounded-[2.5rem] shadow-xl border border-white/20 overflow-x-auto">
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
                         <h3 class="font-black text-lg uppercase tracking-wider">Registre du ${new Date().toLocaleDateString('fr-FR')}</h3>
                         <div class="flex gap-3">
                             <button onclick="printRHReport()" class="px-5 py-2.5 bg-gray-800 text-white font-bold rounded-xl shadow-lg hover:shadow-xl transition-all flex items-center gap-2 border border-gray-600">
@@ -4394,9 +4394,6 @@ document.addEventListener('DOMContentLoaded', () => {
                                                     class="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-gray-400 hover:text-emerald-400 transition">
                                                     <i data-lucide="file-text" class="w-4 h-4"></i>
                                                 </button>
-                                             ${c.statut !== 'Actif' ? `<button title="Valider le compte" onclick="validerCompte(${c.id})" class="p-2 text-gray-400 hover:text-green-500 hover:bg-green-50 dark:hover:bg-green-900/20 rounded-xl transition-all"><i data-lucide="check-circle" class="w-4 h-4"></i></button>` : ''}
-                                             ${c.statut !== 'Actif' ? `<button title="Valider le compte" onclick="validerCompte(${c.id})" class="p-2 text-gray-400 hover:text-green-500 hover:bg-green-50 dark:hover:bg-green-900/20 rounded-xl transition-all"><i data-lucide="check-circle" class="w-4 h-4"></i></button>` : ''}
-                                             ${c.statut !== 'Actif' ? `<button title="Valider le compte" onclick="validerCompte(${c.id})" class="p-2 text-gray-400 hover:text-green-500 hover:bg-green-50 dark:hover:bg-green-900/20 rounded-xl transition-all"><i data-lucide="check-circle" class="w-4 h-4"></i></button>` : ''}
                                             </div>
                                         </td>
                                     </tr>

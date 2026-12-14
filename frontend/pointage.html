@@ -7,11 +7,12 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+  <script src="/responsive.js" defer></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
     * { font-family: 'Inter', sans-serif; box-sizing: border-box; margin: 0; }
 
-    body { background: #050d1a; overflow: hidden; }
+    body { background: #050d1a; overflow-x: hidden; overflow-y: auto; }
 
     /* Animated gradient background */
     .kiosk-bg {
@@ -87,12 +88,12 @@
   <!-- ═══════════════════════════════════════════ -->
   <!-- ÉCRAN 1 : ACCUEIL BORNE                    -->
   <!-- ═══════════════════════════════════════════ -->
-  <div id="screen-welcome" class="relative z-10 w-full min-h-screen flex flex-col items-center justify-center px-6">
+  <div id="screen-welcome" class="relative z-10 w-full min-h-screen flex flex-col items-center justify-center px-4 sm:px-6 py-8">
 
     <!-- Header -->
-    <div class="flex items-center gap-3 mb-8 opacity-60">
-      <i data-lucide="shield-check" class="w-5 h-5 text-emerald-400"></i>
-      <span class="text-xs font-bold uppercase tracking-[6px] text-emerald-400/80">Borne de Pointage Biométrique</span>
+    <div class="flex items-center gap-3 mb-6 sm:mb-8 opacity-60 text-center">
+      <i data-lucide="shield-check" class="w-5 h-5 text-emerald-400 shrink-0"></i>
+      <span class="text-[10px] sm:text-xs font-bold uppercase tracking-[3px] sm:tracking-[6px] text-emerald-400/80">Borne de Pointage Biométrique</span>
     </div>
 
     <!-- Horloge -->
@@ -135,15 +136,15 @@
   <!-- ═══════════════════════════════════════════ -->
   <!-- ÉCRAN 2 : SCAN FACIAL (Premium UI)         -->
   <!-- ═══════════════════════════════════════════ -->
-  <div id="screen-scan" class="hidden relative z-20 w-full min-h-screen flex flex-col items-center justify-center px-6 result-backdrop" style="background: rgba(5,13,26,0.85); backdrop-filter: blur(16px);">
+  <div id="screen-scan" class="hidden relative z-20 w-full min-h-screen flex flex-col items-center justify-center px-4 sm:px-6 py-6 overflow-y-auto result-backdrop" style="background: rgba(5,13,26,0.85); backdrop-filter: blur(16px);">
     
-    <div class="glass rounded-[2rem] p-8 w-full max-w-md text-center border border-emerald-500/20 shadow-2xl relative overflow-hidden" style="box-shadow: 0 0 80px rgba(16,185,129,0.1);">
+    <div class="glass rounded-[2rem] p-5 sm:p-8 w-full max-w-md text-center border border-emerald-500/20 shadow-2xl relative overflow-hidden" style="box-shadow: 0 0 80px rgba(16,185,129,0.1);">
       
-      <h2 class="text-lg font-black text-white mb-2 uppercase tracking-widest">Authentification Biométrique</h2>
-      <p class="text-xs text-white/40 mb-8">Veuillez aligner votre visage dans le cadre</p>
+      <h2 class="text-base sm:text-lg font-black text-white mb-2 uppercase tracking-widest">Authentification Biométrique</h2>
+      <p class="text-xs text-white/40 mb-6 sm:mb-8">Veuillez aligner votre visage dans le cadre</p>
 
       <!-- Camera container (Circular/Sleek) -->
-      <div class="relative w-64 h-64 mx-auto rounded-full overflow-hidden border-4 border-emerald-500/30 shadow-[0_0_40px_rgba(16,185,129,0.2)] mb-8 bg-[#050d1a]">
+      <div class="relative w-48 h-48 sm:w-64 sm:h-64 mx-auto rounded-full overflow-hidden border-4 border-emerald-500/30 shadow-[0_0_40px_rgba(16,185,129,0.2)] mb-6 sm:mb-8 bg-[#050d1a]">
         <video id="scan-video" class="w-full h-full object-cover transform scale-x-[-1]" autoplay playsinline muted></video>
 
         <div id="scan-fallback" class="hidden absolute inset-0 bg-[#050d1a] flex flex-col items-center justify-center">
