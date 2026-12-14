@@ -98,7 +98,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // SECURITY CHECK 1: Must be authenticated
     if (!user) {
-        window.location.href = '/login.html';
+        window.location.href = '/admin-login.html';
         return;
     }
 

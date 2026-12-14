@@ -1333,7 +1333,11 @@
         const response = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password })
+          body: JSON.stringify({
+            email,
+            password,
+            portal: currentPortal === 'admin' ? 'super-admin' : 'direction'
+          })
         });
 
         const data = await response.json().catch(() => ({}));
@@ -1362,10 +1366,14 @@
         return;
       }
 
-      // SÉCURITÉ : Autoriser Super-Admin et Direction / Directeur sur le portail admin
-      const superAdminRoles = ['Super-Admin', 'Direction Générale', 'Direction', 'Directeur', 'Directeur (D.P)', 'D.P'];
-      if (currentPortal === 'admin' && !superAdminRoles.includes(role)) {
-        showToast('⛔ Accès refusé: Ce portail est réservé à la Direction et au Super-Administrateur.', 'error');
+      // SÉCURITÉ : En portail Super-Admin, seul Super-Admin est autorisé ; en portail Direction, Super-Admin utilise son portail dédié
+      if (currentPortal === 'admin' && role !== 'Super-Admin') {
+        showToast('⛔ Accès refusé: Ce portail est strictement réservé au compte Super-Admin uniquement.', 'error');
+        return;
+      }
+      if (currentPortal !== 'admin' && role === 'Super-Admin') {
+        showToast('ℹ️ Pour votre sécurité, veuillez utiliser le portail Super-Administration dédié.', 'info');
+        setTimeout(() => { window.location.href = '/admin-login.html'; }, 1000);
         return;
       }
 

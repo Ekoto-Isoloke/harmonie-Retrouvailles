@@ -111,9 +111,9 @@
           </div>
         </div>
 
-        <h2 id="portal-title" class="text-[22px] font-black text-white leading-snug mb-3">Connexion à<br>L'Administration</h2>
+        <h2 id="portal-title" class="text-[22px] font-black text-white leading-snug mb-3">Connexion<br>Super-Admin</h2>
         <p id="portal-sub" class="text-xs text-gray-400 leading-relaxed mb-8">
-          Accès sécurisé exclusif à la Direction Générale et au Super-Administrateur.
+          Accès strictement réservé au compte Super-Administrateur uniquement. Aucun autre compte n'est autorisé ici.
         </p>
 
         <div class="space-y-2.5">
@@ -148,14 +148,10 @@
     <div class="flex-1 p-7 sm:p-9 flex flex-col justify-between overflow-y-auto min-h-fit">
 
       <div>
-        <!-- Tabs -->
-        <div class="flex glass-light p-1 rounded-2xl mb-6 shrink-0">
-          <button id="tab-login" onclick="showTab('login')" class="flex-1 py-2.5 rounded-xl text-xs transition-all tab-active">
-            Se Connecter
-          </button>
-          <button id="tab-register" onclick="showTab('register')" class="flex-1 py-2.5 rounded-xl text-xs transition-all tab-idle">
-            Créer un Compte
-          </button>
+        <!-- En-tête de sécurité exclusif Super-Admin -->
+        <div class="flex items-center justify-center gap-2 glass-light p-3 rounded-2xl mb-6 shrink-0 border border-amber-500/30 bg-amber-500/5">
+          <i data-lucide="shield-check" class="w-4 h-4 text-amber-400"></i>
+          <span class="text-xs font-black uppercase tracking-wider text-amber-300">Portail Exclusif Super-Admin (Connexion Uniquement)</span>
         </div>
 
         <!-- =========== FORM 1 : CONNEXION =========== -->
@@ -163,7 +159,7 @@
 
           <div class="mb-6">
             <h3 id="form-login-title" class="text-xl font-black text-white mb-1">Connexion Super-Admin</h3>
-            <p class="text-xs text-gray-400">Accès réservé à la Direction Générale et au Super-Administrateur.</p>
+            <p class="text-xs text-gray-400">Accès strictement réservé au Super-Administrateur uniquement.</p>
           </div>
 
           <form onsubmit="handleLogin(event)" class="space-y-4">
@@ -591,10 +587,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (currentPortal === 'admin') {
     if (topTitleEl) topTitleEl.textContent = 'Portail Super-Administration';
-    if (titleEl) titleEl.innerHTML = 'Connexion à<br>L\'Administration';
-    if (subEl) subEl.textContent = "Accès sécurisé exclusif à la Direction Générale et au Super-Administrateur.";
+    if (titleEl) titleEl.innerHTML = 'Connexion<br>Super-Admin';
+    if (subEl) subEl.textContent = "Accès strictement réservé au compte Super-Administrateur uniquement. Aucun autre compte n'est autorisé ici.";
     if (formTitleEl) formTitleEl.textContent = "Connexion Super-Admin";
-    if (btnLoginTextEl) btnLoginTextEl.textContent = "Se Connecter à l'Administration";
+    if (btnLoginTextEl) btnLoginTextEl.textContent = "Se Connecter (Super-Admin)";
   } else if (currentPortal === 'direction') {
     if (topTitleEl) topTitleEl.textContent = 'Portail ERP Direction & RH';
     if (titleEl) titleEl.innerHTML = 'Système de Gestion<br>Éducative EPST';
@@ -628,15 +624,10 @@ function showTab(tab) {
   const tl    = document.getElementById('tab-login');
   const tr    = document.getElementById('tab-register');
 
-  if (tab === 'login') {
-    login.classList.remove('hidden'); reg.classList.add('hidden');
-    tl.className = 'flex-1 py-2.5 rounded-xl text-xs transition-all tab-active';
-    tr.className = 'flex-1 py-2.5 rounded-xl text-xs transition-all tab-idle';
-  } else {
-    login.classList.add('hidden'); reg.classList.remove('hidden');
-    tr.className = 'flex-1 py-2.5 rounded-xl text-xs transition-all tab-active';
-    tl.className = 'flex-1 py-2.5 rounded-xl text-xs transition-all tab-idle';
-  }
+  if (login) login.classList.remove('hidden');
+  if (reg) reg.classList.add('hidden');
+  if (tl) tl.className = 'flex-1 py-2.5 rounded-xl text-xs transition-all tab-active';
+  if (tr) tr.className = 'flex-1 py-2.5 rounded-xl text-xs transition-all tab-idle';
   if (window.lucide) lucide.createIcons();
 }
 
@@ -1039,7 +1030,7 @@ async function handleLogin(e) {
     const response = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password })
+      body: JSON.stringify({ email, password, portal: 'super-admin' })
     });
 
     const data = await response.json().catch(() => ({}));
@@ -1060,10 +1051,9 @@ async function handleLogin(e) {
     return;
   }
 
-  // SÉCURITÉ : Autoriser Super-Admin et Direction / Directeur
-  const allowedAdminRoles = ['Super-Admin', 'Direction Générale', 'Direction', 'Directeur', 'Directeur (D.P)', 'D.P'];
-  if (!allowedAdminRoles.includes(foundUser.role)) {
-    showToast("⛔ SÉCURITÉ : Accès refusé. Ce portail est réservé à la Direction et au Super-Administrateur.", "error");
+  // SÉCURITÉ STRICTE : Seul le compte Super-Admin peut se connecter ici
+  if (foundUser.role !== 'Super-Admin') {
+    showToast("⛔ SÉCURITÉ : Accès refusé. Aucun autre compte que le Super-Admin ne peut se connecter sur ce portail.", "error");
     return;
   }
 
@@ -1148,6 +1138,12 @@ async function handleRegister(e) {
 }
 
 async function handleAdminRegister(e) {
+  e.preventDefault();
+  showToast("⛔ Création de compte désactivée sur le portail Super-Admin. Utilisez l'Espace Direction (/login.html) ou la console Admin.", "error");
+  return;
+}
+
+async function _disabledLegacyRegister(e) {
   e.preventDefault();
 
   if (!isBioRegistered) {

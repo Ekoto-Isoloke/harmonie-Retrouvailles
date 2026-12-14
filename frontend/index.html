@@ -202,8 +202,8 @@
               Direction Générale
             </button>
 
-            <!-- 3. Icône unique "Espace Admin" -->
-            <a href="/admin-login.html" title="Espace Administration"
+            <!-- 3. Icône unique "Connexion Super-Admin" -->
+            <a href="/admin-login.html" title="Connexion Super-Admin uniquement"
               class="w-9 h-9 2xl:w-10 2xl:h-10 flex items-center justify-center rounded-xl bg-[#112240]/80 backdrop-blur-xl border border-white/10 text-gray-400 hover:text-amber-400 hover:border-amber-400/40 transition-all shrink-0">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
@@ -807,7 +807,7 @@
         const res = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password })
+          body: JSON.stringify({ email, password, portal: 'direction-generale' })
         });
         const data = await res.json().catch(() => ({}));
 
@@ -817,9 +817,9 @@
         }
 
         const user = data.user;
-        const allowed = ['Direction Générale', 'Super-Admin', 'Direction', 'Directeur (D.P)', 'D.P', 'Directeur', 'Préfet'];
+        const allowed = ['Direction Générale', 'Super-Admin'];
         if (!user || !allowed.includes(user.role)) {
-          showDgAlert('Ce compte est enregistré comme ' + (user?.role || 'utilisateur') + '. L\'accès Direction Générale est réservé au Promoteur et à sa délégation.');
+          showDgAlert('Ce compte est enregistré comme ' + (user?.role || 'utilisateur') + '. L\'accès Direction Générale est réservé exclusivement au Promoteur et à sa délégation.');
           return;
         }
 

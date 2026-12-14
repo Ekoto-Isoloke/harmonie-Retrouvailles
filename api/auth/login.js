@@ -22,8 +22,9 @@ module.exports = async (req, res) => {
   }
 
   try {
-    const { email, password } = req.body || {};
+    const { email, password, portal } = req.body || {};
     const cleanId = sanitizeStr(email, 150).toLowerCase();
+    const cleanPortal = sanitizeStr(portal, 40).toLowerCase();
 
     if (!cleanId || !password) {
       return res.status(400).json({ message: 'Veuillez fournir un email et un mot de passe.' });
@@ -79,6 +80,30 @@ module.exports = async (req, res) => {
         return res.status(403).json({ message: '⛔ Votre compte a été rejeté par l\'administration. Contactez la Direction.' });
       }
       return res.status(403).json({ message: 'Ce compte est inactif ou en attente de validation.' });
+    }
+
+    // Contrôle strict de séparation des portails (hiérarchie & sécurité)
+    if (cleanPortal === 'super-admin' && user.role !== 'Super-Admin') {
+      return res.status(403).json({
+        message: '⛔ Accès refusé : ce portail est strictement réservé au compte Super-Admin uniquement.'
+      });
+    }
+    if (cleanPortal === 'direction-generale' && !['Direction Générale', 'Super-Admin'].includes(user.role)) {
+      return res.status(403).json({
+        message: '⛔ Accès refusé : ce portail est réservé à la Direction Générale.'
+      });
+    }
+    if (cleanPortal === 'direction') {
+      if (user.role === 'Parent') {
+        return res.status(403).json({
+          message: '⛔ Accès refusé : les parents doivent utiliser l\'Espace Parents.'
+        });
+      }
+      if (user.role === 'Super-Admin') {
+        return res.status(403).json({
+          message: 'ℹ️ Pour votre sécurité, veuillez utiliser exclusivement le portail Super-Administration.'
+        });
+      }
     }
 
     const payload = {
