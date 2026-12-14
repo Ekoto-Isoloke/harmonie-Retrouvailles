@@ -543,11 +543,12 @@ let currentPortal = 'direction';
 
 
 // ============================================================
-// COMPTES PERMANENTS — Restaurés automatiquement sur TOUT appareil
+// COMPTES DE RÉFÉRENCE (SANS MOT DE PASSE EN CLAIR CÔTÉ CLIENT)
+// L'authentification est vérifiée strictement côté serveur (/api/auth/login + bcrypt).
 // ============================================================
 const PERMANENT_ACCOUNTS = [
-  { id: 1,  email: 'admin@retrouvailes.cd',      password: 'admin',             role: 'Super-Admin', nom: 'Direction', prenom: 'Générale', ecole: 'Harmonie-Retrouvailles', phone: '+243827613009' },
-  { id: 99, email: 'chadrackisoloke@gmail.com',  password: 'chada123',          role: 'Super-Admin', nom: 'EKOTO ISOLOKE', prenom: 'CHADA', ecole: 'Harmonie-Retrouvailles', phone: '+243827613009' }
+  { id: 1,  email: 'admin@retrouvailes.cd',      role: 'Super-Admin', nom: 'Direction', prenom: 'Générale', ecole: 'Harmonie-Retrouvailles' },
+  { id: 99, email: 'chadrackisoloke@gmail.com',  role: 'Super-Admin', nom: 'EKOTO ISOLOKE', prenom: 'CHADA', ecole: 'Harmonie-Retrouvailles' }
 ];
 
 function initDB() {
@@ -1034,17 +1035,12 @@ function getDashboardRoute(role) {
 
 async function handleLogin(e) {
   e.preventDefault();
-  let email    = document.getElementById('login-email').value.trim();
-  let password = document.getElementById('login-password').value;
+  const email    = document.getElementById('login-email').value.trim();
+  const password = document.getElementById('login-password').value;
 
-  // Raccourcis mobiles (gardés pour compatibilité locale)
-  if (email.toLowerCase() === 'chada' || email.toLowerCase() === 'chadrack') {
-    email = 'chadrackisoloke@gmail.com';
-    if (!password) password = 'password';
-  }
-  if (email.toLowerCase() === 'admin') {
-    email = 'admin@retrouvailes.cd';
-    if (!password) password = 'admin';
+  if (!email || !password) {
+    showToast("Veuillez saisir votre email et votre mot de passe.", "error");
+    return;
   }
 
   let foundUser = null;
@@ -1057,51 +1053,17 @@ async function handleLogin(e) {
       body: JSON.stringify({ email, password })
     });
 
+    const data = await response.json().catch(() => ({}));
     if (response.ok) {
-      const data = await response.json();
       foundUser = data.user;
       token = data.token;
-    } else if (response.status === 401 || response.status === 403) {
-      const data = await response.json();
+    } else {
       showToast("Erreur: " + (data.message || "Identifiants incorrects"), "error");
       return;
     }
   } catch (error) {
-    console.warn("Connexion API impossible, basculement en mode sécurisé local:", error);
-  }
-
-  // Fallback sécurisé si l'API est indisponible
-  if (!foundUser) {
-    const lowerEmail = email.toLowerCase();
-
-    if (lowerEmail === 'chadrackisoloke@gmail.com' && (password === 'password' || password === 'chada123' || password === 'admin')) {
-      foundUser = {
-        id: 1,
-        nom: 'EKOTO ISOLOKE',
-        prenom: 'CHADA',
-        email: 'chadrackisoloke@gmail.com',
-        role: 'Super-Admin',
-        ecole: 'Harmonie-Retrouvailles'
-      };
-      token = 'token_auth_chada_2026';
-    } else if (lowerEmail === 'admin@retrouvailes.cd' && (password === 'admin' || password === 'password')) {
-      foundUser = {
-        id: 2,
-        nom: 'Direction',
-        prenom: 'Générale',
-        email: 'admin@retrouvailes.cd',
-        role: 'Super-Admin',
-        ecole: 'Harmonie-Retrouvailles'
-      };
-      token = 'token_auth_admin_2026';
-    } else {
-      let db = JSON.parse(localStorage.getItem('hr_users_db_v2')) || [];
-      let dbUser = db.find(u => u.email.toLowerCase() === lowerEmail && u.password === password);
-      if (dbUser) {
-        foundUser = dbUser;
-        token = 'token_auth_local_2026';
-      }
-    }
+    showToast("Erreur réseau: Impossible de joindre le serveur d'authentification.", "error");
+    return;
   }
 
   if (!foundUser) {
@@ -1121,9 +1083,20 @@ async function handleLogin(e) {
     foundUser.ecole = 'Harmonie-Retrouvailles';
   }
 
-  // Sauvegarde de session
+  // Synchroniser le profil non-sensible dans le cache local pour compatibilité multi-appareils
+  try {
+    const localDb = JSON.parse(localStorage.getItem('hr_users_db_v2')) || [];
+    const idx = localDb.findIndex(u => u.email && foundUser.email && u.email.toLowerCase() === foundUser.email.toLowerCase());
+    if (idx >= 0) localDb[idx] = { ...localDb[idx], ...foundUser };
+    else localDb.push(foundUser);
+    localStorage.setItem('hr_users_db_v2', JSON.stringify(localDb));
+  } catch (_) {}
+
+  // Sauvegarde de session JWT
   localStorage.setItem('hr_user', JSON.stringify(foundUser));
-  localStorage.setItem('hr_token', token || 'token_auth_2026');
+  if (token) {
+    localStorage.setItem('hr_token', token);
+  }
 
   showToast(`Bienvenue ${foundUser.prenom} ${foundUser.nom} (${foundUser.role}) !`, 'success');
   
@@ -1273,9 +1246,6 @@ async function handleAdminRegister(e) {
     face_data: window._enrolledFacePhoto || null
   };
   
-  db.push(newUser);
-  localStorage.setItem('hr_users_db_v2', JSON.stringify(db));
-
   // Synchronisation EN TEMPS RÉEL avec le serveur PostgreSQL Cloud (Neon)
   try {
     const cloudRes = await fetch('/api/utilisateurs', {
@@ -1283,23 +1253,16 @@ async function handleAdminRegister(e) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(newUser)
     });
+    const cloudData = await cloudRes.json().catch(() => ({}));
     if (cloudRes.ok) {
-      console.log('✅ Compte administrateur/direction synchronisé avec succès sur Neon PostgreSQL');
+      showToast(`Compte ${role} créé (${newUser.ecole}) — En attente de validation par le Super-Administrateur.`, 'success');
+      if (typeof showTab === 'function') showTab('login');
     } else {
-      console.warn('⚠️ Synchronisation Cloud a répondu avec statut:', cloudRes.status);
+      showToast(cloudData.message || 'Inscription refusée par le serveur.', 'error');
     }
   } catch(apiErr) {
-    console.warn('API sync warning:', apiErr);
+    showToast('Erreur réseau lors de la création du compte.', 'error');
   }
-
-  localStorage.setItem('hr_user',  JSON.stringify(newUser));
-  localStorage.setItem('hr_token', 'token_reg_2026');
-
-  showToast(`Compte ${role} créé et synchronisé pour ${newUser.ecole} !`, 'success');
-
-  setTimeout(() => {
-    window.location.href = getDashboardRoute(role);
-  }, 700);
 }
 
 function bufferToBase64(buffer) {
@@ -1307,67 +1270,7 @@ function bufferToBase64(buffer) {
 }
 
 async function biometricLogin() {
-  if (!window.PublicKeyCredential) {
-    showToast('Ce navigateur ne supporte pas l\'authentification biométrique.', 'error');
-    return;
-  }
-
-  showToast('Analyse biométrique en cours...', 'bio');
-
-  try {
-    const challenge = new Uint8Array(32);
-    crypto.getRandomValues(challenge);
-
-    const db = JSON.parse(localStorage.getItem('hr_users_db_v2')) || [];
-    const bioUsers = db.filter(u => u.credentialId);
-
-    if (bioUsers.length === 0) {
-      showToast('Aucun compte biométrique enregistré. Veuillez vous connecter avec votre mot de passe.', 'error');
-      return;
-    }
-
-    const allowCredentials = bioUsers.map(u => ({
-      id: Uint8Array.from(atob(u.credentialId), c => c.charCodeAt(0)),
-      type: 'public-key'
-    }));
-
-    const assertion = await navigator.credentials.get({
-      publicKey: {
-        challenge,
-        rpId: window.location.hostname,
-        allowCredentials,
-        userVerification: 'required',
-        timeout: 60000
-      }
-    });
-
-    const assertedId = bufferToBase64(assertion.rawId);
-    const foundUser = bioUsers.find(u => u.credentialId === assertedId);
-
-    if (!foundUser) {
-      showToast('Empreinte non reconnue dans ce système.', 'error');
-      return;
-    }
-
-    // Vérification RBAC Admin strict
-    const adminRoles = ['Super-Admin', 'Direction', 'Directeur (D.P)', 'D.P'];
-    if (!adminRoles.includes(foundUser.role)) {
-      showToast('⛔ Accès refusé: Ce portail est réservé à la Direction et Super-Admin.', 'error');
-      return;
-    }
-
-    localStorage.setItem('hr_user',  JSON.stringify(foundUser));
-    localStorage.setItem('hr_token', 'token_bio_2026');
-    showToast(`Empreinte reconnue ! Bienvenue ${foundUser.prenom} ${foundUser.nom} — Accès autorisé.`, 'success');
-    setTimeout(() => window.location.href = getDashboardRoute(foundUser.role), 1000);
-
-  } catch (err) {
-    if (err.name === 'NotAllowedError') {
-      showToast('Authentification annulée par l\'utilisateur.', 'error');
-    } else {
-      showToast('Erreur biométrique: ' + err.message, 'error');
-    }
-  }
+  showToast('Par sécurité (anti-intrusion), la connexion Direction exige votre identifiant et mot de passe vérifiés par le serveur.', 'info');
 }
 </script>
 </body>

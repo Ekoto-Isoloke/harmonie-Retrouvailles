@@ -1,16 +1,20 @@
 const { getPool } = require('../lib/db');
+const { setSecurityHeaders, requireAuth, checkRateLimit } = require('../lib/security');
 
 module.exports = async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  setSecurityHeaders(req, res, 'GET, OPTIONS');
 
   if (req.method === 'OPTIONS') return res.status(200).end();
+  if (req.method !== 'GET') return res.status(405).json({ message: 'Méthode non autorisée' });
+
+  if (!checkRateLimit(req, res, 'etudiants_get', 60, 60 * 1000)) return;
+
+  const decoded = requireAuth(req, res);
+  if (!decoded) return;
 
   try {
     const pool = getPool();
 
-    // Auto-migration : créer la table etudiants si inexistante
     await pool.query(`
       CREATE TABLE IF NOT EXISTS etudiants (
         id SERIAL PRIMARY KEY,
@@ -40,20 +44,26 @@ module.exports = async (req, res) => {
     let query = `SELECT * FROM etudiants WHERE 1=1`;
     const params = [];
 
+    // Cloisonnement strict : un Parent ne voit que ses propres enfants
+    if (decoded.role === 'Parent') {
+      params.push(decoded.id);
+      query += ` AND parent_id = $${params.length}`;
+    }
+
     if (ecole) {
-      params.push(ecole.toLowerCase());
+      params.push(String(ecole).toLowerCase());
       query += ` AND LOWER(ecole) = $${params.length}`;
     }
     if (classe) {
-      params.push(classe);
+      params.push(String(classe));
       query += ` AND classe = $${params.length}`;
     }
     if (section) {
-      params.push(section);
+      params.push(String(section));
       query += ` AND section = $${params.length}`;
     }
     if (option_etude) {
-      params.push(option_etude);
+      params.push(String(option_etude));
       query += ` AND option_etude = $${params.length}`;
     }
 
@@ -62,6 +72,6 @@ module.exports = async (req, res) => {
     return res.status(200).json(rows);
   } catch (error) {
     console.error('Erreur API etudiants:', error);
-    return res.status(500).json({ message: 'Erreur serveur: ' + error.message });
+    return res.status(500).json({ message: 'Erreur interne du serveur.' });
   }
 };

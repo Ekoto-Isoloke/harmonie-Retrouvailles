@@ -1,10 +1,17 @@
 const { neon } = require('@neondatabase/serverless');
 const jwt = require('jsonwebtoken');
+const {
+  getJwtSecret,
+  setSecurityHeaders,
+  checkRateLimit,
+  verifyPassword,
+  hashPassword,
+  isHashedPassword,
+  sanitizeStr
+} = require('../../lib/security');
 
 module.exports = async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  setSecurityHeaders(req, res, 'POST, OPTIONS');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -16,28 +23,53 @@ module.exports = async (req, res) => {
 
   try {
     const { email, password } = req.body || {};
+    const cleanId = sanitizeStr(email, 150).toLowerCase();
 
-    if (!email || !password) {
+    if (!cleanId || !password) {
       return res.status(400).json({ message: 'Veuillez fournir un email et un mot de passe.' });
+    }
+
+    // Anti brute-force : max 10 tentatives / 5 min par IP + identifiant
+    if (!checkRateLimit(req, res, 'login', 10, 5 * 60 * 1000, cleanId)) {
+      return;
     }
 
     const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
     if (!dbUrl) {
-      return res.status(500).json({ message: 'Configuration DATABASE_URL manquante sur Vercel.' });
+      return res.status(500).json({ message: 'Configuration base de données manquante.' });
     }
 
     const sql = neon(dbUrl);
-    const rows = await sql`SELECT * FROM utilisateurs WHERE LOWER(email) = ${email.toLowerCase().trim()}`;
+    const rows = await sql`
+      SELECT * FROM utilisateurs
+      WHERE LOWER(email) = ${cleanId} OR LOWER(COALESCE(telephone, '')) = ${cleanId}
+      LIMIT 1
+    `;
 
     if (rows.length === 0) {
-      return res.status(401).json({ message: 'Identifiants incorrects. Compte introuvable.' });
+      return res.status(401).json({ message: 'Identifiants incorrects.' });
     }
 
     const user = rows[0];
+    const storedPwd = user.password || user.mot_de_passe;
+    const isMatch = await verifyPassword(String(password), storedPwd);
 
-    // Vérification du mot de passe
-    if (user.password !== password) {
-      return res.status(401).json({ message: 'Identifiants incorrects. Mot de passe erroné.' });
+    if (!isMatch) {
+      return res.status(401).json({ message: 'Identifiants incorrects.' });
+    }
+
+    // Migration transparente des anciens mots de passe en clair vers bcrypt
+    if (!isHashedPassword(storedPwd)) {
+      try {
+        const hashed = await hashPassword(String(password));
+        await sql`
+          UPDATE utilisateurs
+          SET password = ${hashed}, mot_de_passe = ${hashed}
+          WHERE id = ${user.id}
+        `;
+      } catch (migErr) {
+        console.warn('Migration bcrypt différée:', migErr.message);
+      }
     }
 
     if (user.statut && user.statut !== 'Actif') {
@@ -58,11 +90,7 @@ module.exports = async (req, res) => {
       email: user.email
     };
 
-    const token = jwt.sign(
-      payload,
-      process.env.JWT_SECRET || 'harmonie_retrouvailles_jwt_2026',
-      { expiresIn: '1d' }
-    );
+    const token = jwt.sign(payload, getJwtSecret(), { expiresIn: '12h' });
 
     return res.status(200).json({
       message: 'Connexion réussie',
@@ -72,6 +100,6 @@ module.exports = async (req, res) => {
 
   } catch (error) {
     console.error('Erreur API login:', error);
-    return res.status(500).json({ message: 'Erreur serveur: ' + error.message });
+    return res.status(500).json({ message: 'Erreur interne lors de la connexion.' });
   }
 };

@@ -6,6 +6,38 @@
   if (window.__hrResponsiveInit) return;
   window.__hrResponsiveInit = true;
 
+  // Inject JWT Authorization header automatically on authenticated same-origin /api/ requests
+  if (typeof window.fetch === 'function' && !window.__hrFetchPatched) {
+    window.__hrFetchPatched = true;
+    const origFetch = window.fetch.bind(window);
+    window.fetch = function (input, init) {
+      try {
+        const url = typeof input === 'string' ? input : (input && input.url) || '';
+        const isSameOriginApi =
+          url.startsWith('/api/') ||
+          url.startsWith(window.location.origin + '/api/');
+        const isPublicEndpoint =
+          url.includes('/api/auth/login') || url.includes('/api/inscription');
+
+        if (isSameOriginApi && !isPublicEndpoint) {
+          const token = localStorage.getItem('hr_token');
+          if (token && token.split('.').length === 3) {
+            const nextInit = Object.assign({}, init || {});
+            const headers = new Headers(
+              nextInit.headers || (typeof input !== 'string' && input && input.headers) || undefined
+            );
+            if (!headers.has('Authorization')) {
+              headers.set('Authorization', 'Bearer ' + token);
+            }
+            nextInit.headers = headers;
+            return origFetch(input, nextInit);
+          }
+        }
+      } catch (_) {}
+      return origFetch(input, init);
+    };
+  }
+
   const STYLE_ID = 'hr-universal-responsive-styles';
 
   function injectStyles() {

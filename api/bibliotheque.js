@@ -1,11 +1,45 @@
 const { neon } = require('@neondatabase/serverless');
+const {
+  setSecurityHeaders,
+  checkRateLimit,
+  requireAuth,
+  sanitizeStr
+} = require('../lib/security');
+
+const WRITE_ROLES = [
+  'Super-Admin',
+  'Direction Générale',
+  'Direction',
+  'Directeur (D.P)',
+  'D.P',
+  'Directeur',
+  'Préfet',
+  'D.E',
+  'D.D',
+  'Enseignant',
+  'Instituteur',
+  'Secrétaire',
+  'Admin'
+];
+
+function isSafeDocUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  const trimmed = rawUrl.trim();
+  if (/^https?:\/\//i.test(trimmed)) return true;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return true;
+  if (/^data:(application\/pdf|image\/(png|jpeg|jpg|webp|gif));base64,/i.test(trimmed)) return true;
+  return false;
+}
 
 module.exports = async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  setSecurityHeaders(req, res, 'GET, POST, DELETE, OPTIONS');
 
   if (req.method === 'OPTIONS') return res.status(200).end();
+
+  const decoded = req.method === 'GET'
+    ? requireAuth(req, res)
+    : requireAuth(req, res, WRITE_ROLES);
+  if (!decoded) return;
 
   const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
 
@@ -40,41 +74,55 @@ module.exports = async (req, res) => {
     }
 
     if (req.method === 'POST') {
-      const { id, titre, auteur, categorie, matiere, url, permissions } = req.body || {};
-      if (!titre || !url) {
-        return res.status(400).json({ message: 'Titre et fichier obligatoires' });
+      if (!checkRateLimit(req, res, 'biblio-post', 30, 60 * 1000, String(decoded.id))) {
+        return;
       }
 
-      const docId = id || ('doc_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5));
-      const docAuteur = auteur || 'Direction';
-      const docCat = categorie || 'Manuel Scolaire';
-      const docMat = matiere || 'Général';
-      const docPerm = permissions || 'Tout le monde';
+      const { id, titre, auteur, categorie, matiere, url, permissions } = req.body || {};
+      const cleanTitre = sanitizeStr(titre, 255);
+      const cleanUrl = typeof url === 'string' ? url.trim() : '';
+
+      if (!cleanTitre || !cleanUrl) {
+        return res.status(400).json({ message: 'Titre et fichier obligatoires' });
+      }
+      if (!isSafeDocUrl(cleanUrl)) {
+        return res.status(400).json({ message: 'URL de document invalide ou schéma non autorisé.' });
+      }
+
+      const docId = sanitizeStr(id, 100) || ('doc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7));
+      const docAuteur = sanitizeStr(auteur, 100) || `${decoded.prenom || ''} ${decoded.nom || ''}`.trim() || 'Direction';
+      const docCat = sanitizeStr(categorie, 100) || 'Manuel Scolaire';
+      const docMat = sanitizeStr(matiere, 100) || 'Général';
+      const docPerm = sanitizeStr(permissions, 255) || 'Tout le monde';
 
       await sql`
         INSERT INTO bibliotheque_documents (id, titre, auteur, categorie, matiere, url, permissions)
-        VALUES (${docId}, ${titre}, ${docAuteur}, ${docCat}, ${docMat}, ${url}, ${docPerm})
+        VALUES (${docId}, ${cleanTitre}, ${docAuteur}, ${docCat}, ${docMat}, ${cleanUrl}, ${docPerm})
         ON CONFLICT (id) DO UPDATE SET 
-          titre = ${titre}, 
+          titre = ${cleanTitre}, 
           auteur = ${docAuteur}, 
           categorie = ${docCat}, 
           matiere = ${docMat}, 
-          url = ${url}, 
+          url = ${cleanUrl}, 
           permissions = ${docPerm}
       `;
 
       return res.status(201).json({
         success: true,
-        document: { id: docId, titre, auteur: docAuteur, categorie: docCat, matiere: docMat, url, permissions: docPerm }
+        document: { id: docId, titre: cleanTitre, auteur: docAuteur, categorie: docCat, matiere: docMat, url: cleanUrl, permissions: docPerm }
       });
     }
 
     if (req.method === 'DELETE') {
-      const { id } = req.query || req.body || {};
-      if (!id) return res.status(400).json({ message: 'ID manquant' });
+      if (!checkRateLimit(req, res, 'biblio-del', 20, 60 * 1000, String(decoded.id))) {
+        return;
+      }
+      const rawId = (req.query && req.query.id) || (req.body && req.body.id);
+      const cleanId = sanitizeStr(rawId, 100);
+      if (!cleanId) return res.status(400).json({ message: 'ID manquant' });
 
       await sql`
-        DELETE FROM bibliotheque_documents WHERE id = ${id}
+        DELETE FROM bibliotheque_documents WHERE id = ${cleanId}
       `;
       return res.status(200).json({ success: true, message: 'Document supprimé' });
     }

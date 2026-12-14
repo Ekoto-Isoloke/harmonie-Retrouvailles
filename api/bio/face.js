@@ -1,9 +1,16 @@
 const { neon } = require('@neondatabase/serverless');
+const {
+  setSecurityHeaders,
+  checkRateLimit,
+  requireAuth,
+  verifyAuth,
+  sanitizeStr
+} = require('../../lib/security');
+
+const SAFE_IMAGE_DATA_URL = /^data:image\/(png|jpeg|jpg|webp);base64,/i;
 
 module.exports = async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, GET, PUT, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  setSecurityHeaders(req, res, 'POST, GET, PUT, OPTIONS');
 
   if (req.method === 'OPTIONS') return res.status(200).end();
 
@@ -11,18 +18,48 @@ module.exports = async (req, res) => {
   if (!dbUrl) return res.status(500).json({ message: 'DATABASE_URL manquant' });
   const sql = neon(dbUrl);
 
-  // ─── GET : Récupérer l'empreinte faciale d'un utilisateur ───
+  // ─── GET : Récupérer l'empreinte faciale pour vérification (borne/authentifié) ───
   if (req.method === 'GET') {
+    if (!checkRateLimit(req, res, 'bio-face-get', 25, 60 * 1000)) {
+      return;
+    }
+
     const { email, user_id } = req.query || {};
-    if (!email && !user_id) return res.status(400).json({ message: 'Email ou user_id requis' });
+    const cleanEmail = sanitizeStr(email, 120).toLowerCase();
+    const cleanUserId = user_id ? parseInt(user_id, 10) : null;
+
+    if (!cleanEmail && !cleanUserId) {
+      return res.status(400).json({ message: 'Email ou user_id requis' });
+    }
+
+    // Lookup par user_id numérique réservé aux requêtes authentifiées
+    if (cleanUserId && !cleanEmail) {
+      const decoded = verifyAuth(req);
+      if (!decoded) {
+        return res.status(401).json({ message: 'Authentification requise pour rechercher par user_id.' });
+      }
+    }
 
     try {
       let rows;
-      if (user_id) {
-        rows = await sql`SELECT id, nom, prenom, role, ecole, face_data, face_enrolled_at, photo_profil FROM utilisateurs WHERE id = ${user_id}`;
+      if (cleanUserId) {
+        rows = await sql`
+          SELECT id, nom, prenom, role, ecole, face_data, face_enrolled_at, photo_profil
+          FROM utilisateurs WHERE id = ${cleanUserId}
+          LIMIT 1
+        `;
       } else {
-        const cleanParam = email.toLowerCase().trim();
-        rows = await sql`SELECT id, nom, prenom, role, ecole, face_data, face_enrolled_at, photo_profil FROM utilisateurs WHERE LOWER(email) = ${cleanParam} OR LOWER(telephone) = ${cleanParam} OR id::text = ${cleanParam}`;
+        if (cleanEmail.length < 3) {
+          return res.status(400).json({ message: 'Identifiant trop court.' });
+        }
+        rows = await sql`
+          SELECT id, nom, prenom, role, ecole, face_data, face_enrolled_at, photo_profil
+          FROM utilisateurs
+          WHERE LOWER(email) = ${cleanEmail}
+             OR LOWER(telephone) = ${cleanEmail}
+             OR LOWER(TRIM(COALESCE(prenom, '') || ' ' || COALESCE(nom, ''))) = ${cleanEmail}
+          LIMIT 1
+        `;
       }
       if (rows.length === 0) return res.status(404).json({ message: 'Utilisateur introuvable' });
 
@@ -47,15 +84,20 @@ module.exports = async (req, res) => {
   }
 
   // ─── POST : Enrôlement initial UNIQUEMENT (1ère capture faciale) ───
-  // Une fois enrôlé, seul PUT avec autorisation Super-Admin peut modifier
+  // Une fois enrôlé, seul PUT avec JWT Super-Admin peut modifier
   if (req.method === 'POST') {
+    if (!checkRateLimit(req, res, 'bio-face-post', 10, 5 * 60 * 1000)) {
+      return;
+    }
+
     const { email, face_data } = req.body || {};
-    if (!email || !face_data) {
+    const cleanEmail = sanitizeStr(email, 120).toLowerCase();
+    if (!cleanEmail || !face_data) {
       return res.status(400).json({ message: 'Email et face_data requis' });
     }
 
-    if (!face_data.startsWith('data:image/')) {
-      return res.status(400).json({ message: 'Format face_data invalide' });
+    if (typeof face_data !== 'string' || !SAFE_IMAGE_DATA_URL.test(face_data)) {
+      return res.status(400).json({ message: 'Format face_data invalide (PNG/JPEG/WEBP uniquement)' });
     }
 
     if (face_data.length > 500000) {
@@ -63,25 +105,22 @@ module.exports = async (req, res) => {
     }
 
     try {
-      // Vérifier si déjà enrôlé
-      const check = await sql`SELECT id, face_data FROM utilisateurs WHERE LOWER(email) = ${email.toLowerCase().trim()}`;
+      const check = await sql`SELECT id, face_data FROM utilisateurs WHERE LOWER(email) = ${cleanEmail}`;
       if (check.length === 0) {
         return res.status(404).json({ message: 'Utilisateur introuvable' });
       }
 
-      // SÉCURITÉ : Si déjà enrôlé, refuser le POST → utiliser PUT avec Super-Admin
       if (check[0].face_data) {
-        return res.status(403).json({ 
+        return res.status(403).json({
           message: '⛔ Ce compte a déjà une empreinte faciale enregistrée. Seul le Super-Admin peut la réinitialiser.',
           enrolled: true
         });
       }
 
-      // Enrôlement initial
       const result = await sql`
         UPDATE utilisateurs 
         SET face_data = ${face_data}, face_enrolled_at = NOW()
-        WHERE LOWER(email) = ${email.toLowerCase().trim()} AND face_data IS NULL
+        WHERE LOWER(email) = ${cleanEmail} AND face_data IS NULL
         RETURNING id, nom, prenom, email, role, face_enrolled_at
       `;
 
@@ -99,34 +138,41 @@ module.exports = async (req, res) => {
     }
   }
 
-  // ─── PUT : Réinitialisation par Super-Admin UNIQUEMENT ───
+  // ─── PUT : Réinitialisation par Super-Admin / Direction Générale UNIQUEMENT (JWT vérifié) ───
   if (req.method === 'PUT') {
-    const { admin_email, target_email, face_data } = req.body || {};
-    if (!admin_email || !target_email) {
-      return res.status(400).json({ message: 'admin_email et target_email requis' });
+    const decoded = requireAuth(req, res, ['Super-Admin', 'Direction Générale']);
+    if (!decoded) return;
+
+    const { target_email, face_data } = req.body || {};
+    const cleanTarget = sanitizeStr(target_email, 120).toLowerCase();
+    if (!cleanTarget) {
+      return res.status(400).json({ message: 'target_email requis' });
+    }
+
+    if (face_data) {
+      if (typeof face_data !== 'string' || !SAFE_IMAGE_DATA_URL.test(face_data) || face_data.length > 500000) {
+        return res.status(400).json({ message: 'Format ou taille face_data invalide' });
+      }
     }
 
     try {
-      // Vérifier que l'appelant est Super-Admin
-      const adminCheck = await sql`SELECT id, role FROM utilisateurs WHERE LOWER(email) = ${admin_email.toLowerCase().trim()}`;
-      if (adminCheck.length === 0 || adminCheck[0].role !== 'Super-Admin') {
+      const adminCheck = await sql`SELECT id, role FROM utilisateurs WHERE id = ${decoded.id}`;
+      if (adminCheck.length === 0 || !['Super-Admin', 'Direction Générale'].includes(adminCheck[0].role)) {
         return res.status(403).json({ message: '⛔ Seul le Super-Admin peut réinitialiser une empreinte faciale.' });
       }
 
       if (face_data) {
-        // Réenrôler avec nouvelle face
         await sql`
           UPDATE utilisateurs 
           SET face_data = ${face_data}, face_enrolled_at = NOW()
-          WHERE LOWER(email) = ${target_email.toLowerCase().trim()}
+          WHERE LOWER(email) = ${cleanTarget}
         `;
         return res.status(200).json({ message: 'Empreinte faciale réinitialisée par le Super-Admin.', enrolled: true });
       } else {
-        // Supprimer l'empreinte (forcer un nouvel enrôlement)
         await sql`
           UPDATE utilisateurs 
           SET face_data = NULL, face_enrolled_at = NULL
-          WHERE LOWER(email) = ${target_email.toLowerCase().trim()}
+          WHERE LOWER(email) = ${cleanTarget}
         `;
         return res.status(200).json({ message: 'Empreinte faciale supprimée. L\'utilisateur devra se réenrôler.', enrolled: false });
       }

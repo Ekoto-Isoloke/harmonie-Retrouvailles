@@ -1,50 +1,37 @@
 const { neon } = require('@neondatabase/serverless');
-const jwt = require('jsonwebtoken');
+const { setSecurityHeaders, requireAuth, checkRateLimit, sanitizeStr } = require('../../lib/security');
 
 module.exports = async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, PATCH, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  setSecurityHeaders(req, res, 'GET, PATCH, OPTIONS');
 
   if (req.method === 'OPTIONS') return res.status(200).end();
 
   const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
-  if (!dbUrl) return res.status(500).json({ message: 'DATABASE_URL manquant' });
+  if (!dbUrl) return res.status(500).json({ message: 'Configuration base de données manquante.' });
 
-  // Vérifier le token admin
-  const authHeader = req.headers['authorization'];
-  if (!authHeader) return res.status(403).json({ message: 'Token requis.' });
-  const token = authHeader.split(' ')[1];
-  
-  let decoded;
-  try {
-    decoded = jwt.verify(token, process.env.JWT_SECRET || 'harmonie_retrouvailles_jwt_2026');
-  } catch (err) {
-    return res.status(401).json({ message: 'Token invalide ou expiré.' });
-  }
+  if (!checkRateLimit(req, res, 'admin_comptes', 60, 60 * 1000)) return;
 
   const adminRoles = ['Super-Admin', 'Direction Générale', 'Direction', 'Admin'];
-  if (!adminRoles.includes(decoded.role)) {
-    return res.status(403).json({ message: 'Accès réservé aux administrateurs.' });
-  }
+  const decoded = requireAuth(req, res, adminRoles);
+  if (!decoded) return;
 
   const sql = neon(dbUrl);
 
   try {
-    // GET — Lister les comptes en attente
+    // GET — Lister les comptes
     if (req.method === 'GET') {
-      const statut = req.query.statut || 'en_attente';
+      const statut = sanitizeStr(req.query.statut || 'en_attente', 50);
       let rows;
       if (statut === 'tous') {
         rows = await sql`
-          SELECT id, nom, prenom, email, role, ecole, telephone, statut, autre_poste, photo_profil, created_at 
-          FROM utilisateurs 
+          SELECT id, nom, prenom, email, role, ecole, telephone, statut, autre_poste, photo_profil, created_at
+          FROM utilisateurs
           ORDER BY created_at DESC
         `;
       } else {
         rows = await sql`
-          SELECT id, nom, prenom, email, role, ecole, telephone, statut, autre_poste, photo_profil, created_at 
-          FROM utilisateurs 
+          SELECT id, nom, prenom, email, role, ecole, telephone, statut, autre_poste, photo_profil, created_at
+          FROM utilisateurs
           WHERE statut = ${statut}
           ORDER BY created_at DESC
         `;
@@ -55,9 +42,10 @@ module.exports = async (req, res) => {
     // PATCH — Approuver ou rejeter un compte
     if (req.method === 'PATCH') {
       const { id, action } = req.body || {};
-      
-      if (!id || !action) {
-        return res.status(400).json({ message: 'ID et action requis.' });
+      const numericId = Number(id);
+
+      if (!Number.isInteger(numericId) || numericId <= 0 || !action) {
+        return res.status(400).json({ message: 'ID valide et action requis.' });
       }
 
       if (action !== 'approuver' && action !== 'rejeter') {
@@ -67,10 +55,10 @@ module.exports = async (req, res) => {
       const newStatut = action === 'approuver' ? 'Actif' : 'Rejeté';
 
       const rows = await sql`
-        UPDATE utilisateurs 
-        SET statut = ${newStatut} 
-        WHERE id = ${id} 
-        RETURNING id, nom, prenom, email, role, statut
+        UPDATE utilisateurs
+        SET statut = ${newStatut}
+        WHERE id = ${numericId}
+        RETURNING id, nom, prenom, email, role, ecole, statut
       `;
 
       if (rows.length === 0) {
@@ -80,7 +68,6 @@ module.exports = async (req, res) => {
       const user = rows[0];
       const actionLabel = action === 'approuver' ? 'approuvé' : 'rejeté';
 
-      // Enregistrer l'activité
       await sql`
         INSERT INTO activites_log (type, titre, description, auteur, role, ecole)
         VALUES (
@@ -102,6 +89,6 @@ module.exports = async (req, res) => {
     return res.status(405).json({ message: 'Méthode non autorisée' });
   } catch (error) {
     console.error('Erreur API Admin Comptes:', error);
-    return res.status(500).json({ message: 'Erreur serveur: ' + error.message });
+    return res.status(500).json({ message: 'Erreur interne du serveur.' });
   }
 };

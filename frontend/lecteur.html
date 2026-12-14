@@ -154,7 +154,11 @@
         // Si non trouvé en local, tenter de charger depuis l'API en ligne
         if (!doc && docId) {
           try {
-            const res = await fetch('/api/bibliotheque');
+            const token = localStorage.getItem('hr_token');
+            const headers = (token && token.split('.').length === 3)
+              ? { Authorization: 'Bearer ' + token }
+              : {};
+            const res = await fetch('/api/bibliotheque', { headers });
             if (res.ok) {
               const remoteDocs = await res.json();
               if (Array.isArray(remoteDocs)) {

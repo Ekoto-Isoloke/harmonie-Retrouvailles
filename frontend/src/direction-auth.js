@@ -599,6 +599,140 @@ const initDirectionModal = () => {
   // Initialisation : affiche l'étape A (choix d'action)
   showBioStep('a');
 
+  /* ======================================================================
+   * MODULE E — AUTHENTIFICATION SERVEUR RÉELLE (#direction-auth-form)
+   * ====================================================================== */
+  const authForm = document.getElementById('direction-auth-form');
+  const feedbackEl = document.getElementById('direction-auth-feedback');
+
+  const showAuthFeedback = (msg, isSuccess = false) => {
+    if (!feedbackEl) {
+      alert(msg);
+      return;
+    }
+    feedbackEl.textContent = msg;
+    feedbackEl.className = isSuccess
+      ? 'p-3 rounded-xl text-xs font-semibold bg-emerald-500/15 border border-emerald-500/30 text-emerald-300'
+      : 'p-3 rounded-xl text-xs font-semibold bg-rose-500/15 border border-rose-500/30 text-rose-300';
+    feedbackEl.classList.remove('hidden');
+  };
+
+  const routeForRole = (role) => {
+    const map = {
+      'Super-Admin': '/admin-dashboard.html',
+      'Direction Générale': '/admin-dashboard.html',
+      'Direction': '/admin-dashboard.html',
+      'Directeur': '/prefet-dashboard.html?view=harmonie',
+      'Directeur (D.P)': '/prefet-dashboard.html?view=harmonie',
+      'D.P': '/prefet-dashboard.html?view=harmonie',
+      'Sur École': '/prefet-dashboard.html?view=harmonie',
+      'Préfet': '/prefet-dashboard.html',
+      'D.E': '/prefet-dashboard.html',
+      'D.D': '/prefet-dashboard.html',
+      'Enseignant': '/teacher-dashboard.html',
+      'Professeur': '/teacher-dashboard.html',
+      'Instituteur': '/teacher-dashboard.html',
+      'Comptable': '/compta-dashboard.html',
+      'Parent': '/parent-dashboard.html',
+      'Réceptionniste': '/rh-dashboard.html',
+      "Technicien de l'école": '/rh-dashboard.html',
+      'Nettoyeuse': '/rh-dashboard.html'
+    };
+    return map[role] || '/teacher-dashboard.html';
+  };
+
+  authForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (feedbackEl) feedbackEl.classList.add('hidden');
+
+    const email = (document.getElementById('auth-email-input')?.value || '').trim().toLowerCase();
+    const password = document.getElementById('auth-password-input')?.value || '';
+    const role = roleSelect?.value || '';
+
+    if (!email || !password) {
+      showAuthFeedback('Veuillez renseigner votre email et votre mot de passe.');
+      return;
+    }
+
+    if (authSubmitBtn) {
+      authSubmitBtn.disabled = true;
+      authSubmitBtn.textContent = currentMode === 'login' ? 'Vérification...' : 'Enregistrement...';
+    }
+
+    try {
+      if (currentMode === 'login') {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showAuthFeedback(data.message || 'Identifiants incorrects ou compte non activé.');
+          return;
+        }
+        const user = data.user;
+        if (!user || user.role === 'Parent') {
+          showAuthFeedback('Accès refusé sur le portail Direction / Personnel.');
+          return;
+        }
+        if (currentSchool && !user.ecole) {
+          user.ecole = currentSchool === 'harmonie' ? 'Harmonie' : 'Retrouvailles';
+        }
+        localStorage.setItem('hr_user', JSON.stringify(user));
+        if (data.token) localStorage.setItem('hr_token', data.token);
+
+        showAuthFeedback(`Bienvenue ${user.prenom || ''} ${user.nom || ''} (${user.role}) !`, true);
+        setTimeout(() => {
+          window.location.href = routeForRole(user.role);
+        }, 500);
+      } else {
+        const confirmPwd = document.getElementById('auth-confirm-input')?.value || '';
+        if (password !== confirmPwd) {
+          showAuthFeedback('Les mots de passe ne correspondent pas.');
+          return;
+        }
+        const fullName = (document.getElementById('auth-fullname-input')?.value || '').trim();
+        const parts = fullName.split(/\s+/).filter(Boolean);
+        const nom = parts[0] || 'Agent';
+        const prenom = parts.slice(1).join(' ') || 'EPST';
+        const ecole = document.getElementById('modal-institution-val')?.value ||
+          (currentSchool === 'harmonie' ? 'Harmonie' : 'Retrouvailles');
+
+        const res = await fetch('/api/utilisateurs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email,
+            mot_de_passe: password,
+            nom,
+            prenom,
+            telephone: (document.getElementById('auth-phone-input')?.value || '').trim(),
+            adresse: (document.getElementById('auth-address-input')?.value || '').trim(),
+            niveau_etude: document.getElementById('auth-degree-input')?.value || '',
+            courses: (document.getElementById('auth-courses-input')?.value || '').trim(),
+            role: role || 'Enseignant',
+            ecole
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showAuthFeedback(data.message || 'Impossible de créer le compte.');
+          return;
+        }
+        showAuthFeedback('Compte créé avec succès (en attente de validation par le Super-Administrateur).', true);
+        switchTab('login');
+      }
+    } catch (err) {
+      showAuthFeedback('Erreur réseau : impossible de joindre le serveur.');
+    } finally {
+      if (authSubmitBtn) {
+        authSubmitBtn.disabled = false;
+        authSubmitBtn.textContent = currentMode === 'login' ? "Accéder à l'Espace" : 'Créer le compte';
+      }
+    }
+  });
+
 }; // fin de initDirectionModal
 
 

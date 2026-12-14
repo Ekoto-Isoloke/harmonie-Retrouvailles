@@ -758,15 +758,14 @@
 
 
     // ============================================================
-    // COMPTES PERMANENTS — Restaurés automatiquement sur TOUT appareil
-    // Ajouter ici chaque nouveau compte du personnel pour qu'il soit
-    // disponible sur téléphone, tablette et ordinateur.
+    // COMPTES DE RÉFÉRENCE (SANS MOT DE PASSE EN CLAIR CÔTÉ CLIENT)
+    // L'authentification est vérifiée strictement côté serveur (/api/auth/login + bcrypt).
     // ============================================================
     const PERMANENT_ACCOUNTS = [
       // ── Super-Admin & Direction Générale ──────────────────────────────
-      { id: 1,  email: 'admin@retrouvailes.cd',      password: 'admin',              role: 'Super-Admin', nom: 'Direction', prenom: 'Générale', ecole: 'Harmonie-Retrouvailles', phone: '+243827613009' },
-      { id: 99, email: 'chadrackisoloke@gmail.com',  password: 'chada123',           role: 'Super-Admin', nom: 'EKOTO ISOLOKE', prenom: 'CHADA', ecole: 'Harmonie-Retrouvailles', phone: '+243827613009' },
-      { id: 100, email: 'promoteur@harmonie-retrouvailles.cd', password: 'password', role: 'Direction Générale', nom: 'Promoteur', prenom: 'Direction Générale', ecole: 'Harmonie-Retrouvailles', phone: '+243827613009' }
+      { id: 1,  email: 'admin@retrouvailes.cd',      role: 'Super-Admin', nom: 'Direction', prenom: 'Générale', ecole: 'Harmonie-Retrouvailles' },
+      { id: 99, email: 'chadrackisoloke@gmail.com',  role: 'Super-Admin', nom: 'EKOTO ISOLOKE', prenom: 'CHADA', ecole: 'Harmonie-Retrouvailles' },
+      { id: 100, email: 'promoteur@harmonie-retrouvailles.cd', role: 'Direction Générale', nom: 'Promoteur', prenom: 'Direction Générale', ecole: 'Harmonie-Retrouvailles' }
     ];
 
     function initDB() {
@@ -1348,42 +1347,29 @@
       let token = null;
 
       try {
-        // Tentative de connexion au Backend Neon PostgreSQL
+        // Authentification stricte sur le Backend Neon PostgreSQL (JWT + bcrypt)
         const response = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, password })
         });
 
+        const data = await response.json().catch(() => ({}));
         if (response.ok) {
-          const data = await response.json();
           foundUser = data.user;
           token = data.token;
-        } else if (response.status === 401 || response.status === 403) {
-          const data = await response.json();
+        } else {
           showToast('Erreur: ' + (data.message || 'Identifiants incorrects'), 'error');
           return;
         }
       } catch (error) {
-        console.warn('API cloud non disponible, mode de secours activé:', error);
-      }
-
-      // Fallback de secours local (mode hors-ligne uniquement)
-      if (!foundUser) {
-        const lowerEmail = email.toLowerCase();
-        let db = JSON.parse(localStorage.getItem('hr_users_db_v2')) || [];
-        let dbUser = db.find(u => u.email.toLowerCase() === lowerEmail && u.password === password);
-        if (dbUser) foundUser = dbUser;
+        showToast('Impossible de joindre le serveur d\'authentification. Veuillez réessayer.', 'error');
+        return;
       }
 
       if (!foundUser) {
         showToast("Erreur: Identifiants incorrects ou compte inexistant.", "error");
         return;
-      }
-
-      // Privilège Super-Admin si portail Admin
-      if (foundUser.email.toLowerCase() === 'chadrackisoloke@gmail.com' && currentPortal === 'admin') {
-        foundUser.role = 'Super-Admin';
       }
 
       const role = foundUser.role;
@@ -1408,9 +1394,20 @@
         else foundUser.ecole = 'Harmonie-Retrouvailles';
       }
 
-      // Enregistrement de la session
+      // Synchroniser le profil non-sensible dans le cache local pour compatibilité des garde-fous multi-appareils
+      try {
+        const localDb = JSON.parse(localStorage.getItem('hr_users_db_v2')) || [];
+        const idx = localDb.findIndex(u => u.email && foundUser.email && u.email.toLowerCase() === foundUser.email.toLowerCase());
+        if (idx >= 0) localDb[idx] = { ...localDb[idx], ...foundUser };
+        else localDb.push(foundUser);
+        localStorage.setItem('hr_users_db_v2', JSON.stringify(localDb));
+      } catch (_) {}
+
+      // Enregistrement de la session JWT
       localStorage.setItem('hr_user', JSON.stringify(foundUser));
-      localStorage.setItem('hr_token', token || 'token_auth_2026');
+      if (token) {
+        localStorage.setItem('hr_token', token);
+      }
 
       showToast(`Connexion réussie : ${foundUser.prenom} ${foundUser.nom} (${role})`, 'success');
       setTimeout(() => {
@@ -1561,59 +1558,7 @@
     // CONNEXION BIOMÉTRIQUE (WebAuthn Passkey)
     // =================================================================
     async function biometricLogin() {
-      if (!window.PublicKeyCredential) {
-        showToast("Votre appareil ou navigateur ne supporte pas la biométrie matérielle (WebAuthn / Passkey).", 'error');
-        return;
-      }
-
-      showToast('Analyse biométrique en cours...', 'bio');
-
-      try {
-        const db = JSON.parse(localStorage.getItem('hr_users_db_v2')) || [];
-        const bioUsers = db.filter(u => u.credentialId);
-
-        if (bioUsers.length === 0) {
-          showToast('Aucun compte avec empreinte matérielle enregistrée. Veuillez d\'abord vous connecter avec vos identifiants.', 'error');
-          return;
-        }
-
-        const challenge = new Uint8Array(32);
-        crypto.getRandomValues(challenge);
-        const allowCredentials = bioUsers.map(u => ({
-          id: Uint8Array.from(atob(u.credentialId), c => c.charCodeAt(0)),
-          type: 'public-key'
-        }));
-        const publicKeyOptions = { challenge, rpId: window.location.hostname, allowCredentials, userVerification: 'required', timeout: 60000 };
-        const assertion = await navigator.credentials.get({ publicKey: publicKeyOptions });
-        const assertedId = bufferToBase64(assertion.rawId);
-
-        // Trouver l'utilisateur correspondant
-        const foundUser = bioUsers.find(u => u.credentialId === assertedId);
-
-        if (!foundUser) {
-          showToast('Empreinte non reconnue dans ce système.', 'error');
-          return;
-        }
-
-        // Vérification RBAC selon le portail
-        if (currentPortal === 'direction' && foundUser.role === 'Parent') {
-          showToast('⛔ Accès refusé: Les parents doivent utiliser l\'Espace Parents.', 'error');
-          return;
-        }
-
-        localStorage.setItem('hr_user', JSON.stringify(foundUser));
-        localStorage.setItem('hr_token', 'token_bio_2026');
-
-        showToast(`Empreinte reconnue ! Bienvenue ${foundUser.prenom} ${foundUser.nom} — Accès autorisé.`, 'success');
-        setTimeout(() => window.location.href = getDashboardRoute(foundUser.role), 1000);
-
-      } catch (err) {
-        if (err.name === 'NotAllowedError') {
-          showToast('Authentification annulée par l\'utilisateur.', 'error');
-        } else {
-          showToast('Erreur : ' + err.message, 'error');
-        }
-      }
+      showToast("Par sécurité (anti-intrusion), connectez-vous avec votre email/téléphone et mot de passe. Utilisez la borne Pointage pour l'émargement facial.", 'info');
     }
 
     // ═══════════════════════════════════════════════════════

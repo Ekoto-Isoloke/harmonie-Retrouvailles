@@ -261,7 +261,11 @@
           return;
         }
         try {
-          const res = await fetch(`/api/parent/enfants?parent_id=${currentParentData.id}`);
+          const headers = {};
+          if (currentParentData.token) {
+            headers['Authorization'] = 'Bearer ' + currentParentData.token;
+          }
+          const res = await fetch(`/api/parent/enfants?parent_id=${currentParentData.id}`, { headers });
           if (!res.ok) throw new Error('Erreur API');
           const data = await res.json();
           currentParentEnfants = data.enfants || [];
@@ -347,6 +351,9 @@
             // Vérifier que c'est bien un compte Parent
             if (data.user && data.user.role === 'Parent') {
               currentParentData = { ...data.user, token: data.token };
+              if (data.token) {
+                localStorage.setItem('hr_token', data.token);
+              }
               return true;
             } else if (data.user) {
               // Si le rôle est autre chose, bloquer
@@ -395,13 +402,15 @@
             id: currentParentData.id,
             nom: currentParentData.nom,
             prenom: currentParentData.prenom,
-            role: 'parent',
+            role: currentParentData.role || 'Parent',
             email: currentParentData.email,
             allowedStudents: currentParentEnfants,
             activeStudent: match
           };
           localStorage.setItem('hr_user', JSON.stringify(parentUser));
-          localStorage.setItem('hr_token', currentParentData.token || 'token_auth_parent_2026');
+          if (currentParentData.token) {
+            localStorage.setItem('hr_token', currentParentData.token);
+          }
 
           setTimeout(() => {
             window.location.href = '/parent-dashboard.html';

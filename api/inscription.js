@@ -1,9 +1,8 @@
 const { neon } = require('@neondatabase/serverless');
+const { setSecurityHeaders, checkRateLimit, hashPassword, sanitizeStr } = require('../lib/security');
 
 module.exports = async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  setSecurityHeaders(req, res, 'POST, OPTIONS');
 
   if (req.method === 'OPTIONS') return res.status(200).end();
 
@@ -11,40 +10,42 @@ module.exports = async (req, res) => {
     return res.status(405).json({ message: 'Method Not Allowed' });
   }
 
+  if (!checkRateLimit(req, res, 'inscription_post', 10, 5 * 60 * 1000)) return;
+
   const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
-  if (!dbUrl) return res.status(500).json({ message: 'DATABASE_URL manquant' });
+  if (!dbUrl) return res.status(500).json({ message: 'Configuration base de données manquante.' });
   const sql = neon(dbUrl);
 
   try {
-    const data = req.body;
-    
-    // Extract parent details
-    const emailParent = data.email_parent ? data.email_parent.toLowerCase().trim() : null;
-    const telParent = data.tel_pere || data.tel_mere; // Using at least one phone
-    const nomParent = data.nom_pere || data.nom_mere || 'Parent Inconnu';
-    
-    // 1. Find or create parent
+    const data = req.body || {};
+    const cleanNom = sanitizeStr(data.nom, 100);
+    const cleanPrenom = sanitizeStr(data.prenom, 100);
+    const cleanEcole = sanitizeStr(data.ecole, 50);
+
+    if (!cleanNom || !cleanPrenom || !cleanEcole) {
+      return res.status(400).json({ success: false, message: 'Nom, prénom et école obligatoires.' });
+    }
+
+    const emailParent = data.email_parent ? sanitizeStr(data.email_parent, 150).toLowerCase() : null;
+    const telParent = sanitizeStr(data.tel_pere || data.tel_mere, 50) || null;
+    const nomParent = sanitizeStr(data.nom_pere || data.nom_mere, 100) || 'Parent Inconnu';
+
     let parentId = null;
-    let parentRow = null;
 
     if (emailParent || telParent) {
-      // Try to find parent by email or phone
       const parents = await sql`
-        SELECT id FROM utilisateurs 
-        WHERE (email = ${emailParent} AND email IS NOT NULL AND email != '') 
+        SELECT id FROM utilisateurs
+        WHERE (email = ${emailParent} AND email IS NOT NULL AND email != '')
            OR (telephone = ${telParent} AND telephone IS NOT NULL AND telephone != '')
         LIMIT 1
       `;
-      
+
       if (parents.length > 0) {
         parentId = parents[0].id;
       } else {
-        // Create new parent account
-        // Default password: tel or 'parent123'
         const rawPassword = telParent || 'parent123';
-        const role = 'Parent';
-        
-        // Assurer la présence des colonnes password et mot_de_passe
+        const hashedPassword = await hashPassword(rawPassword);
+
         try {
           await sql`ALTER TABLE utilisateurs ADD COLUMN IF NOT EXISTS password VARCHAR(255)`;
           await sql`ALTER TABLE utilisateurs ADD COLUMN IF NOT EXISTS mot_de_passe VARCHAR(255)`;
@@ -52,58 +53,48 @@ module.exports = async (req, res) => {
 
         const newParents = await sql`
           INSERT INTO utilisateurs (nom, email, password, mot_de_passe, role, ecole, telephone, statut)
-          VALUES (${nomParent}, ${emailParent}, ${rawPassword}, ${rawPassword}, ${role}, ${data.ecole}, ${telParent}, 'Actif')
+          VALUES (${nomParent}, ${emailParent}, ${hashedPassword}, ${hashedPassword}, 'Parent', ${cleanEcole}, ${telParent}, 'Actif')
           RETURNING id
         `;
         parentId = newParents[0].id;
       }
     }
 
-    // 2. Generate Matricule
     const annee = new Date().getFullYear().toString().substring(2);
-    const ecolePrefix = data.ecole === 'harmonie' ? 'HAR' : 'RET';
+    const ecolePrefix = cleanEcole.toLowerCase() === 'harmonie' ? 'HAR' : 'RET';
     const num = Math.floor(1000 + Math.random() * 9000);
-    const matricule = data.type_inscription === 'reinscription' ? data.matricule : `${ecolePrefix}${annee}${num}`;
+    const matricule = data.type_inscription === 'reinscription'
+      ? sanitizeStr(data.matricule, 50)
+      : `${ecolePrefix}${annee}${num}`;
 
-    // Auto-migration : créer la colonne photo_url si elle n'existe pas
-    try {
-      const colCheck = await sql`
-        SELECT column_name FROM information_schema.columns 
-        WHERE table_name = 'etudiants' AND column_name = 'photo_url'
-      `;
-      if (colCheck.length === 0) {
-        await sql`ALTER TABLE etudiants ADD COLUMN photo_url TEXT`;
-        console.log('Migration: colonne photo_url ajoutée à etudiants');
-      }
-    } catch (migErr) {
-      console.error('Migration photo_url ignorée:', migErr.message);
+    if (data.photo_url && (typeof data.photo_url !== 'string' || data.photo_url.length > 600000)) {
+      return res.status(400).json({ success: false, message: 'Photo trop volumineuse.' });
     }
 
-    // 3. Insert student
     const result = await sql`
       INSERT INTO etudiants (
         matricule, nom, postnom, prenom, sexe, date_naissance, lieu_naissance,
         nationalite, province_origine, adresse, ecole_provenance,
         classe, section, option_etude, ecole, type_inscription, parent_id, photo_url
       ) VALUES (
-        ${matricule}, ${data.nom}, ${data.postnom}, ${data.prenom}, ${data.sexe},
-        ${data.date_naissance || null}, ${data.lieu_naissance}, ${data.nationalite},
-        ${data.province_origine}, ${data.adresse}, ${data.ecole_provenance},
-        ${data.classe}, ${data.section || null}, ${data.option_etude || null},
-        ${data.ecole}, ${data.type_inscription}, ${parentId}, ${data.photo_url || null}
+        ${matricule}, ${cleanNom}, ${sanitizeStr(data.postnom, 100)}, ${cleanPrenom}, ${sanitizeStr(data.sexe, 10)},
+        ${data.date_naissance || null}, ${sanitizeStr(data.lieu_naissance, 100)}, ${sanitizeStr(data.nationalite, 50)},
+        ${sanitizeStr(data.province_origine, 100)}, ${sanitizeStr(data.adresse, 255)}, ${sanitizeStr(data.ecole_provenance, 150)},
+        ${sanitizeStr(data.classe, 100)}, ${data.section ? sanitizeStr(data.section, 100) : null}, ${data.option_etude ? sanitizeStr(data.option_etude, 100) : null},
+        ${cleanEcole}, ${sanitizeStr(data.type_inscription, 50)}, ${parentId}, ${data.photo_url || null}
       )
       RETURNING id, matricule
     `;
 
-    return res.status(200).json({ 
-      success: true, 
-      message: 'Inscription validée avec succès.', 
+    return res.status(200).json({
+      success: true,
+      message: 'Inscription validée avec succès.',
       matricule: result[0].matricule,
       parent_id: parentId
     });
 
   } catch (err) {
     console.error('Erreur inscription:', err);
-    return res.status(500).json({ success: false, message: 'Erreur serveur: ' + err.message });
+    return res.status(500).json({ success: false, message: 'Erreur interne du serveur.' });
   }
 };

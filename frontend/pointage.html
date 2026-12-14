@@ -344,30 +344,35 @@
       console.warn('[Pointage] API /api/bio/face indisponible:', e);
     }
 
-    // 2. Cloud API : /api/utilisateurs (Recherche large)
+    // 2. Cloud API : /api/utilisateurs (Uniquement si session authentifiée active)
     try {
-      const resUsers = await fetch('/api/utilisateurs');
-      if (resUsers.ok) {
-        const users = await resUsers.json();
-        if (Array.isArray(users)) {
-          const match = users.find(u => 
-            (u.email && u.email.toLowerCase() === clean) ||
-            (u.telephone && u.telephone.trim() === clean) ||
-            (u.id && String(u.id) === clean) ||
-            (`${u.prenom || ''} ${u.nom || ''}`.toLowerCase().trim() === clean)
-          );
-          if (match) {
-            return {
-              id: match.id,
-              nom: match.nom || '',
-              prenom: match.prenom || '',
-              email: match.email || clean,
-              role: match.role || 'Personnel',
-              ecole: match.ecole || 'Harmonie-Retrouvailles',
-              face_data: match.face_data || match.photo_profil || null,
-              photo_profil: match.photo_profil || match.face_data || null,
-              faceDescriptor: match.faceDescriptor || null
-            };
+      const token = localStorage.getItem('hr_token');
+      if (token && token.split('.').length === 3) {
+        const resUsers = await fetch('/api/utilisateurs', {
+          headers: { Authorization: 'Bearer ' + token }
+        });
+        if (resUsers.ok) {
+          const users = await resUsers.json();
+          if (Array.isArray(users)) {
+            const match = users.find(u => 
+              (u.email && u.email.toLowerCase() === clean) ||
+              (u.telephone && u.telephone.trim() === clean) ||
+              (u.id && String(u.id) === clean) ||
+              (`${u.prenom || ''} ${u.nom || ''}`.toLowerCase().trim() === clean)
+            );
+            if (match) {
+              return {
+                id: match.id,
+                nom: match.nom || '',
+                prenom: match.prenom || '',
+                email: match.email || clean,
+                role: match.role || 'Personnel',
+                ecole: match.ecole || 'Harmonie-Retrouvailles',
+                face_data: match.face_data || match.photo_profil || null,
+                photo_profil: match.photo_profil || match.face_data || null,
+                faceDescriptor: match.faceDescriptor || null
+              };
+            }
           }
         }
       }
@@ -897,7 +902,11 @@
 
   async function preloadKioskUsers() {
     try {
-      const res = await fetch('/api/utilisateurs');
+      const token = localStorage.getItem('hr_token');
+      if (!token || token.split('.').length !== 3) return;
+      const res = await fetch('/api/utilisateurs', {
+        headers: { Authorization: 'Bearer ' + token }
+      });
       if (res.ok) {
         const list = await res.json();
         if (Array.isArray(list)) window._cachedKioskUsers = list;
