@@ -1,0 +1,20 @@
+{
+  "name": "Harmonie-Retrouvailles | Plateforme Scolaire",
+  "short_name": "Harmonie-Retr.",
+  "description": "Plateforme scolaire du C.S. Harmonie et du G.S. Retrouvailles avec mode hors connexion.",
+  "start_url": "/index.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#0A192F",
+  "background_color": "#0A192F",
+  "lang": "fr",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

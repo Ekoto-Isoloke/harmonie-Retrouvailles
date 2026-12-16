@@ -5,6 +5,10 @@ const {
   requireAuth,
   sanitizeStr
 } = require('../lib/security');
+const {
+  createPresignedUploadUrl,
+  createPresignedDownloadUrl
+} = require('../lib/r2-storage');
 
 const WRITE_ROLES = [
   'Super-Admin',
@@ -40,6 +44,41 @@ module.exports = async (req, res) => {
     ? requireAuth(req, res)
     : requireAuth(req, res, WRITE_ROLES);
   if (!decoded) return;
+
+  // Sous-route optionnelle Cloudflare R2 (compatible limite 12 fonctions Vercel Hobby)
+  const action = sanitizeStr(req.query && req.query.action, 40);
+  if (action === 'r2-presign' && req.method === 'POST') {
+    if (!checkRateLimit(req, res, 'r2-upload', 20, 60 * 1000, String(decoded.id))) {
+      return;
+    }
+    try {
+      const { filename, contentType, ecole, categorie } = req.body || {};
+      const result = await createPresignedUploadUrl({
+        filename,
+        contentType,
+        ecole: ecole || decoded.ecole || 'general',
+        categorie: categorie || 'cours'
+      });
+      if (!result.configured) {
+        return res.status(503).json({ message: 'Stockage Cloudflare R2 non configuré.' });
+      }
+      return res.status(200).json(result);
+    } catch (err) {
+      return res.status(400).json({ message: err.message });
+    }
+  }
+
+  if (action === 'r2-download' && req.method === 'GET') {
+    try {
+      const result = await createPresignedDownloadUrl(req.query && req.query.key);
+      if (!result.configured) {
+        return res.status(503).json({ message: 'Stockage Cloudflare R2 non configuré.' });
+      }
+      return res.status(200).json(result);
+    } catch (err) {
+      return res.status(400).json({ message: err.message });
+    }
+  }
 
   const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
 

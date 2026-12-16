@@ -6,6 +6,8 @@
     "install-all": "cd frontend && npm install && cd ../backend && npm install"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1191.0",
+    "@aws-sdk/s3-request-presigner": "^3.1191.0",
     "@neondatabase/serverless": "^1.1.0",
     "@simplewebauthn/server": "^13.3.2",
     "bcryptjs": "^2.4.3",

@@ -19,6 +19,9 @@
   "dependencies": {
     "@simplewebauthn/browser": "^13.3.0",
     "jsonwebtoken": "^9.0.2",
-    "pg": "^8.11.3"
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
+    "pg": "^8.11.3",
+    "xlsx": "^0.18.5"
   }
 }
