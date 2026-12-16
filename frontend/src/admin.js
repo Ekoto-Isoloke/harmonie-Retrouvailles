@@ -4257,6 +4257,14 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
                 </div>
                 <div class="flex flex-wrap items-center gap-3">
+                    <button onclick="window.openPresenceScanner ? window.openPresenceScanner() : window.open('/pointage.html', '_blank')"
+                        class="px-5 py-3 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-gray-950 font-black rounded-2xl text-xs flex items-center gap-2 transition shadow-lg shadow-emerald-500/20 cursor-pointer">
+                        <i data-lucide="camera" class="w-4 h-4"></i> Scanner Présence
+                    </button>
+                    <a href="/pointage.html" target="_blank"
+                        class="px-5 py-3 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 font-black rounded-2xl text-xs flex items-center gap-2 border border-cyan-500/30 transition shadow-lg">
+                        <i data-lucide="scan-face" class="w-4 h-4 text-cyan-400"></i> Borne de Pointage
+                    </a>
                     <button onclick="printDailyPresenceReport('${db.ecoleActive}')"
                         class="px-5 py-3 bg-white/10 hover:bg-white/20 text-white font-bold rounded-2xl text-xs flex items-center gap-2 border border-white/15 transition shadow-lg">
                         <i data-lucide="printer" class="w-4 h-4 text-emerald-400"></i> Imprimer Rapport A4
