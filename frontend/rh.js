@@ -142,7 +142,7 @@ btnArrivee.addEventListener('click', () => {
 async function finaliserArrivee(motif) {
   try {
     const maintenant = new Date();
-    const response = await fetch('http://localhost:5000/api/rh/pointage/arrivee', {
+    const response = await fetch('/api/rh/pointage/arrivee', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -194,7 +194,7 @@ modalCancel.addEventListener('click', () => {
 btnDepart.addEventListener('click', async () => {
   try {
     const maintenant = new Date();
-    const response = await fetch('http://localhost:5000/api/rh/pointage/depart', {
+    const response = await fetch('/api/rh/pointage/depart', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

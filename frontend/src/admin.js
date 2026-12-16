@@ -423,7 +423,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     newlyAddedCount++;
                     lastNewUser = ru;
                 } else {
-                    // Mettre à jour les champs y compris le vrai mot de passe et l'école
+                    // Mettre à jour les champs y compris l'ID serveur et l'école
+                    if (ru.id) localDb[existingIdx].id = ru.id;
                     localDb[existingIdx].role = ru.role || localDb[existingIdx].role;
                     localDb[existingIdx].ecole = ru.ecole || localDb[existingIdx].ecole;
                     localDb[existingIdx].nom = ru.nom || localDb[existingIdx].nom;
@@ -3537,8 +3538,56 @@ document.addEventListener('DOMContentLoaded', () => {
             if (window.lucide) lucide.createIcons();
         };
 
+        async function syncSingleUserToServer(userObj) {
+            try {
+                const payload = { ...userObj, telephone: userObj.phone || userObj.telephone || '', statut: userObj.statut || 'Actif' };
+                if (!payload.password || payload.password === '••••••') {
+                    delete payload.password;
+                    delete payload.mot_de_passe;
+                }
+                const resp = await fetch('/api/utilisateurs', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await resp.json().catch(() => ({}));
+                if (resp.status === 401 || resp.status === 403) {
+                    showNotification('Session Super-Admin expirée : reconnectez-vous sur /admin-login.html pour synchroniser ce compte.', 'error');
+                    return { ok: false, message: data.message };
+                }
+                if (!resp.ok) {
+                    showNotification(data.message || 'Erreur lors de l\'enregistrement serveur.', 'error');
+                    return { ok: false, message: data.message };
+                }
+                if (data.user && data.user.id) {
+                    let dbList = JSON.parse(localStorage.getItem('hr_users_db_v2')) || [];
+                    const idx = dbList.findIndex(x => (x.email || '').toLowerCase() === (data.user.email || '').toLowerCase());
+                    if (idx >= 0) {
+                        dbList[idx].id = data.user.id;
+                        dbList[idx].statut = data.user.statut || 'Actif';
+                        localStorage.setItem('hr_users_db_v2', JSON.stringify(dbList));
+                    }
+                }
+                return { ok: true, user: data.user };
+            } catch (e) {
+                showNotification('Serveur injoignable : vérifiez votre connexion Internet.', 'error');
+                return { ok: false };
+            }
+        }
+
+        window.syncUserToServer = async function(id) {
+            const allUsers = JSON.parse(localStorage.getItem('hr_users_db_v2')) || [];
+            const u = allUsers.find(x => x.id == id);
+            if (!u) return;
+            const res = await syncSingleUserToServer(u);
+            if (res.ok) {
+                showNotification(`Compte ${u.prenom} ${u.nom} synchronisé sur le serveur (prêt pour la connexion).`, 'success');
+                renderGestionComptes(true);
+            }
+        };
+
         // Action: Sauvegarder les modifications
-        window.saveEditedUser = function(id) {
+        window.saveEditedUser = async function(id) {
             let allUsers = JSON.parse(localStorage.getItem('hr_users_db_v2')) || [];
             const u = allUsers.find(x => x.id == id);
             if (!u) return;
@@ -3547,21 +3596,20 @@ document.addEventListener('DOMContentLoaded', () => {
             u.email = document.getElementById('edit-email').value.trim();
             u.role = document.getElementById('edit-role').value;
             u.ecole = document.getElementById('edit-ecole').value;
-            u.password = document.getElementById('edit-password').value.trim();
+            const editedPwd = document.getElementById('edit-password').value.trim();
+            if (editedPwd && editedPwd !== '••••••') {
+                u.password = editedPwd;
+                u.mot_de_passe = editedPwd;
+            }
+            u.statut = 'Actif';
 
             localStorage.setItem('hr_users_db_v2', JSON.stringify(allUsers));
             document.getElementById('user-edit-modal')?.remove();
 
-            // Synchroniser avec Neon DB
-            try {
-                fetch('/api/utilisateurs', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(u)
-                }).catch(() => {});
-            } catch (e) {}
-
-            showNotification('Compte mis à jour avec succès', 'success');
+            const syncRes = await syncSingleUserToServer(u);
+            if (syncRes.ok) {
+                showNotification('Compte mis à jour et synchronisé sur le serveur.', 'success');
+            }
             renderGestionComptes(true);
         };
 
@@ -3893,7 +3941,7 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         // Sauvegarder nouvel utilisateur
-        window.saveCreatedUser = function() {
+        window.saveCreatedUser = async function() {
             const nom = (document.getElementById('new-nom')?.value || '').trim();
             const prenom = (document.getElementById('new-prenom')?.value || '').trim();
             const role = document.getElementById('new-role')?.value || 'Enseignant';
@@ -3969,16 +4017,11 @@ document.addEventListener('DOMContentLoaded', () => {
             _currentPhotoBase64 = null;
             document.getElementById('user-create-modal')?.remove();
 
-            // Synchroniser avec Neon DB
-            try {
-                fetch('/api/utilisateurs', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(newUser)
-                }).catch(() => {});
-            } catch (e) {}
-
-            showNotification(`Compte créé avec succès pour ${newUser.prenom} ${newUser.nom} (${newUser.role})`, 'success');
+            // Synchroniser avec Neon DB et vérifier la réponse
+            const syncRes = await syncSingleUserToServer(newUser);
+            if (syncRes.ok) {
+                showNotification(`Compte créé et activé sur le serveur pour ${newUser.prenom} ${newUser.nom} (${newUser.role})`, 'success');
+            }
             renderGestionComptes(true);
         };
 
@@ -3996,6 +4039,7 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
             filteredUsers.forEach(u => {
                 const isSuper = u.role === 'Super-Admin' || u.email.toLowerCase() === 'chadrackisoloke@gmail.com';
+                const isLocalOnly = !isSuper && (!u.id || Number(u.id) > 2147483647);
                 const hasFace = u.faceDescriptor && Array.isArray(u.faceDescriptor) && u.faceDescriptor.length === 128;
                 
                 // Badges
@@ -4026,6 +4070,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                     <p class="font-bold text-sm text-white flex items-center gap-2">
                                         ${u.prenom || ''} ${u.nom || ''}
                                         ${isSuper ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">👑 Fondateur</span>' : ''}
+                                        ${isLocalOnly ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">Local uniquement</span>' : ''}
                                     </p>
                                     <div class="flex items-center gap-2 text-xs text-gray-400">
                                         <span class="font-mono">${u.phone || u.telephone || 'Pas de tél'}</span>
@@ -4053,6 +4098,12 @@ document.addEventListener('DOMContentLoaded', () => {
                             <span class="px-2 py-1 rounded bg-black/40 border border-white/5 select-all">${u.password || '••••••'}</span>
                         </td>
                         <td class="py-4 px-4 text-right space-x-1.5 whitespace-nowrap">
+                            ${isLocalOnly ? `
+                                <button onclick="syncUserToServer(${u.id})" title="Envoyer ce compte vers la base de données serveur" class="p-2 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 rounded-lg transition text-xs font-bold inline-flex items-center gap-1">
+                                    <i data-lucide="cloud-upload" class="w-3.5 h-3.5"></i>
+                                    Sync Serveur
+                                </button>
+                            ` : ''}
                             <button onclick="openEditUserModal(${u.id})" title="Modifier le compte" class="p-2 bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 border border-blue-500/20 rounded-lg transition text-xs font-bold inline-flex items-center gap-1">
                                 <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
                                 Modifier

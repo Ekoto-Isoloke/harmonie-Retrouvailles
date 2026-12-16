@@ -129,22 +129,31 @@ module.exports = async (req, res) => {
       }
 
       // Vérifier si le compte existe déjà (un utilisateur anonyme ne peut jamais écraser un compte existant)
-      const existing = await sql`SELECT id, role FROM utilisateurs WHERE LOWER(email) = ${cleanEmail} LIMIT 1`;
+      const numericId = Number(body.id);
+      let existing = await sql`SELECT id, role FROM utilisateurs WHERE LOWER(email) = ${cleanEmail} LIMIT 1`;
+      if (existing.length === 0 && isAdminCaller && Number.isInteger(numericId) && numericId > 0 && numericId < 2147483647) {
+        existing = await sql`SELECT id, role FROM utilisateurs WHERE id = ${numericId} LIMIT 1`;
+      }
       if (existing.length > 0 && !isAdminCaller) {
         return res.status(409).json({
           message: 'Un compte existe déjà avec cette adresse email. Veuillez vous connecter.'
         });
       }
 
-      const passwordToStore = rawPwd ? await hashPassword(rawPwd) : await hashPassword('Harmonie@2026!');
+      const hasExplicitPassword = rawPwd.trim().length > 0;
+      const passwordToStore = hasExplicitPassword ? await hashPassword(rawPwd.trim()) : await hashPassword('Harmonie@2026!');
 
       let saved;
       if (existing.length > 0 && isAdminCaller) {
         const newStatut = sanitizeStr(body.statut || 'Actif', 50);
+        const updatedPwd = hasExplicitPassword ? passwordToStore : null;
         saved = await sql`
           UPDATE utilisateurs SET
             nom = ${cleanNom},
             prenom = ${cleanPrenom},
+            email = ${cleanEmail},
+            password = COALESCE(${updatedPwd}, utilisateurs.password),
+            mot_de_passe = COALESCE(${updatedPwd}, utilisateurs.mot_de_passe),
             role = ${cleanRole},
             ecole = ${cleanEcole},
             telephone = ${cleanPhone},
